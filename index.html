@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>توربو بايك - سباق الدراجات السريع</title>
+    <!-- استدعاء خط عربي عصري من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* =========================================
+           إعدادات التصميم الأساسية والخطوط
+           ========================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0e14;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* حاوية اللعبة الرئيسية */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 1200px;
+            max-height: 800px;
+            background: #1a1d24;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+        }
+
+        @media (min-width: 1201px) {
+            #game-container {
+                border-radius: 20px;
+                border: 2px solid #2d3340;
+                height: 90vh;
+            }
+        }
+
+        /* شاشة الرسم (Canvas) */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* =========================================
+           واجهة المستخدم العلوية (HUD)
+           ========================================= */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-group {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .hud-box {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 14px;
+            padding: 8px 18px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            min-width: 105px;
+        }
+
+        .hud-label {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-weight: 700;
+            display: block;
+        }
+
+        .hud-value {
+            font-size: 1.4rem;
+            font-weight: 900;
+            color: #f8fafc;
+            line-height: 1.2;
+        }
+
+        #hud-speed .hud-value { color: #38bdf8; }
+        #hud-score .hud-value { color: #fbbf24; }
+        #hud-level .hud-value { color: #a855f7; }
+
+        /* شريط النيترو (معزز السرعة) */
+        .nitro-container {
+            width: 140px;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 14px;
+            padding: 8px 12px;
+        }
+
+        .nitro-bar-bg {
+            width: 100%;
+            height: 10px;
+            background: #1e293b;
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        #nitro-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #06b6d4, #3b82f6, #ec4899);
+            border-radius: 6px;
+            transition: width 0.1s ease;
+        }
+
+        /* زر كتم الصوت والإيقاف المؤقت */
+        .top-controls {
+            pointer-events: auto;
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: all 0.2s;
+        }
+
+        .icon-btn:hover {
+            background: rgba(56, 189, 248, 0.3);
+            transform: scale(1.05);
+        }
+
+        /* =========================================
+           الشاشات المنبثقة (البداية، الإيقاف، النهاية)
+           ========================================= */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(11, 14, 20, 0.85);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 25px;
+            z-index: 20;
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .game-title {
+            font-size: clamp(2.5rem, 6vw, 4.5rem);
+            font-weight: 900;
+            background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #f43f5e 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            text-shadow: 0 10px 30px rgba(56, 189, 248, 0.3);
+        }
+
+        .game-subtitle {
+            font-size: 1.1rem;
+            color: #cbd5e1;
+            max-width: 500px;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        /* بطاقة التعليمات */
+        .instructions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 30px;
+        }
+
+        .inst-card {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 12px;
+        }
+
+        .inst-icon {
+            font-size: 1.8rem;
+            margin-bottom: 5px;
+            display: block;
+        }
+
+        .inst-text {
+            font-size: 0.85rem;
+            color: #e2e8f0;
+        }
+
+        /* أزرار اللعب الرئيسية */
+        .btn-primary {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: white;
+            border: none;
+            padding: 16px 45px;
+            font-size: 1.3rem;
+            font-weight: 900;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(37, 99, 235, 0.5), inset 0 2px 0 rgba(255,255,255,0.3);
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px) scale(1.03);
+            box-shadow: 0 15px 30px rgba(37, 99, 235, 0.7);
+        }
+
+        .btn-primary:active {
+            transform: translateY(1px);
+        }
+
+        /* إحصائيات نهاية اللعبة */
+        .stats-summary {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .stat-item {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 15px 25px;
+            min-width: 130px;
+        }
+
+        /* إشعار الترقية للمستوى التالي */
+        #level-toast {
+            position: absolute;
+            top: 25%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            background: linear-gradient(135deg, #f59e0b, #ea580c);
+            color: white;
+            padding: 12px 35px;
+            border-radius: 50px;
+            font-size: 1.6rem;
+            font-weight: 900;
+            box-shadow: 0 10px 30px rgba(245, 158, 11, 0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 15;
+        }
+
+        #level-toast.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        /* =========================================
+           أزرار التحكم باللمس (للهواتف والأجهزة اللوحية)
+           ========================================= */
+        #touch-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 12;
+        }
+
+        .touch-group {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        .touch-btn {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            color: white;
+            font-size: 1.6rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            touch-action: manipulation;
+        }
+
+        .touch-btn:active, .touch-btn.active {
+            background: rgba(56, 189, 248, 0.5);
+            border-color: #38bdf8;
+            transform: scale(0.92);
+        }
+
+        .touch-btn.nitro-btn {
+            background: rgba(236, 72, 153, 0.25);
+            border-color: rgba(236, 72, 153, 0.6);
+            font-size: 1.4rem;
+        }
+
+        .touch-btn.nitro-btn:active, .touch-btn.nitro-btn.active {
+            background: rgba(236, 72, 153, 0.7);
+        }
+
+        /* إخفاء أزرار اللمس على الشاشات الكبيرة غير اللمسية اختيارياً، لكن نبقيها متاحة عند الحاجة */
+        @media (min-width: 900px) and (pointer: fine) {
+            #touch-controls {
+                opacity: 0.4;
+                transition: opacity 0.3s;
+            }
+            #touch-controls:hover {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- لوحة الرسم الرئيسية للعبة -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- شريط المعلومات العلوي (HUD) -->
+    <div id="hud">
+        <div class="hud-group">
+            <div class="hud-box" id="hud-score">
+                <span class="hud-label">النقاط</span>
+                <span class="hud-value" id="score-val">0</span>
+            </div>
+            <div class="hud-box" id="hud-level">
+                <span class="hud-label">المستوى</span>
+                <span class="hud-value" id="level-val">1</span>
+            </div>
+            <div class="hud-box" id="hud-speed">
+                <span class="hud-label">السرعة (كم/س)</span>
+                <span class="hud-value" id="speed-val">0</span>
+            </div>
+            <div class="nitro-container">
+                <span class="hud-label">طاقة النيترو ⚡</span>
+                <div class="nitro-bar-bg">
+                    <div id="nitro-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="top-controls">
+            <button class="icon-btn" id="sound-btn" title="كتم / تشغيل الصوت">🔊</button>
+            <button class="icon-btn" id="pause-btn" title="إيقاف مؤقت">⏸️</button>
+        </div>
+    </div>
+
+    <!-- إشعار الانتقال للمستوى التالي -->
+    <div id="level-toast">المستوى 2! السرعة تزداد 🔥</div>
+
+    <!-- أزرار التحكم باللمس -->
+    <div id="touch-controls">
+        <!-- أزرار التوجيه يمين ويسار (تراعي الاتجاه العربي) -->
+        <div class="touch-group">
+            <button class="touch-btn" id="btn-right" aria-label="يمين">▶</button>
+            <button class="touch-btn" id="btn-left" aria-label="يسار">◀</button>
+        </div>
+        <!-- أزرار التسارع والنيترو -->
+        <div class="touch-group">
+            <button class="touch-btn nitro-btn" id="btn-nitro" aria-label="نيترو">🔥</button>
+            <button class="touch-btn" id="btn-gas" aria-label="تسارع">▲</button>
+        </div>
+    </div>
+
+    <!-- شاشة البداية -->
+    <div id="start-screen" class="overlay-screen">
+        <h1 class="game-title">توربو بايك 3D</h1>
+        <p class="game-subtitle">انطلق بأقصى سرعة على الطريق السريع، تفادَ السيارات والعقبات، واجمع معززات النيترو لتحقيق أعلى رقم قياسي!</p>
+        
+        <div class="instructions-grid">
+            <div class="inst-card">
+                <span class="inst-icon">⬅️ ➡️</span>
+                <span class="inst-text">الأسهم أو (A / D) للتوجيه يميناً ويساراً</span>
+            </div>
+            <div class="inst-card">
+                <span class="inst-icon">⬆️ ⬇️</span>
+                <span class="inst-text">السهم العلوي للتسارع والسفلي للكبح</span>
+            </div>
+            <div class="inst-card">
+                <span class="inst-icon">⚡🔥</span>
+                <span class="inst-text">زر المسافة (Space) لتفعيل النيترو</span>
+            </div>
+            <div class="inst-card">
+                <span class="inst-icon">💎🛡️</span>
+                <span class="inst-text">اجمع العملات لزيادة النقاط والنيترو</span>
+            </div>
+        </div>
+
+        <button class="btn-primary" id="start-btn">ابدأ السباق الآن 🏁</button>
+    </div>
+
+    <!-- شاشة الإيقاف المؤقت -->
+    <div id="pause-screen" class="overlay-screen hidden">
+        <h2 class="game-title" style="font-size: 3rem;">اللعبة متوقفة</h2>
+        <p class="game-subtitle">خذ نفساً عميقاً واستعد للانطلاق مجدداً!</p>
+        <button class="btn-primary" id="resume-btn">متابعة السباق ▶</button>
+    </div>
+
+    <!-- شاشة نهاية اللعبة -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+        <h2 class="game-title" style="font-size: 3.2rem; background: linear-gradient(135deg, #f43f5e, #fb923c); -webkit-background-clip: text;">تحطمت الدراجة! 💥</h2>
+        <p class="game-subtitle">لقد اصطدمت بعائق على الطريق السريع.</p>
+        
+        <div class="stats-summary">
+            <div class="stat-item">
+                <span class="hud-label">النتيجة النهائية</span>
+                <span class="hud-value" id="final-score" style="color: #fbbf24;">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="hud-label">أعلى نتيجة</span>
+                <span class="hud-value" id="best-score" style="color: #38bdf8;">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="hud-label">المستوى الذي وصلت إليه</span>
+                <span class="hud-value" id="final-level" style="color: #a855f7;">1</span>
+            </div>
+        </div>
+
+        <button class="btn-primary" id="restart-btn">العب مرة أخرى 🔄</button>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * محرك لعبة سباق الدراجات النارية ثلاثية الأبعاد بالمنظور (Pseudo-3D Racer)
+ * ============================================================================
+ */
+
+// ----------------------------------------------------------------------------
+// 1. نظام المؤثرات الصوتية المدمج باستخدام Web Audio API (بدون ملفات خارجية)
+// ----------------------------------------------------------------------------
+class SoundSystem {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.engineOsc = null;
+        this.engineGain = null;
+        this.isEngineRunning = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted && this.engineGain) {
+            this.engineGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        }
+        return this.muted;
+    }
+
+    startEngine() {
+        if (this.muted) return;
+        this.init();
+        if (this.isEngineRunning) return;
+
+        try {
+            this.engineOsc = this.ctx.createOscillator();
+            this.engineGain = this.ctx.createGain();
+            
+            // موجة منشارية لمحاكاة صوت محرك الدراجة النارية
+            this.engineOsc.type = 'sawtooth';
+            this.engineOsc.frequency.setValueAtTime(55, this.ctx.currentTime);
+            
+            // فلتر لتنعيم الصوت
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(220, this.ctx.currentTime);
+
+            this.engineGain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+
+            this.engineOsc.connect(filter);
+            filter.connect(this.engineGain);
+            this.engineGain.connect(this.ctx.destination);
+
+            this.engineOsc.start();
+            this.isEngineRunning = true;
+        } catch (e) {
+            console.warn("Audio start error:", e);
+        }
+    }
+
+    updateEngine(speedRatio, isNitro) {
+        if (!this.isEngineRunning || !this.ctx || !this.engineOsc) return;
+        if (this.muted) {
+            this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+            return;
+        }
+        // تغيير تردد المحرك بناءً على السرعة
+        const baseFreq = 50 + (speedRatio * 140) + (isNitro ? 55 : 0);
+        this.engineOsc.frequency.setTargetAtTime(baseFreq, this.ctx.currentTime, 0.08);
+        this.engineGain.gain.setTargetAtTime(0.05 + speedRatio * 0.04, this.ctx.currentTime, 0.08);
+    }
+
+    stopEngine() {
+        if (this.engineOsc && this.isEngineRunning) {
+            try {
+                this.engineOsc.stop();
+                this.engineOsc.disconnect();
+            } catch (e) {}
+            this.isEngineRunning = false;
+        }
+    }
+
+    playCoin() {
+        if (this.muted || !this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1400, this.ctx.currentTime + 0.12);
+        
+        gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.15);
+    }
+
+    playLevelUp() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.08);
+            gain.gain.setValueAtTime(0.15, this.ctx.currentTime + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.08 + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(this.ctx.currentTime + idx * 0.08);
+            osc.stop(this.ctx.currentTime + idx * 0.08 + 0.25);
+        });
+    }
+
+    playCrash() {
+        if (this.muted || !this.ctx) return;
+        // توليد ضوضاء بيضاء لمحاكاة الاصطدام
+        const bufferSize = this.ctx.sampleRate * 0.5;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(600, this.ctx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(60, this.ctx.currentTime + 0.45);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.5);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start();
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 2. المتغيرات العامة وإعدادات اللعبة
+// ----------------------------------------------------------------------------
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const sound = new SoundSystem();
+
+// عناصر الواجهة
+const scoreEl = document.getElementById('score-val');
+const levelEl = document.getElementById('level-val');
+const speedEl = document.getElementById('speed-val');
+const nitroFillEl = document.getElementById('nitro-bar-fill');
+const levelToastEl = document.getElementById('level-toast');
+
+const startScreen = document.getElementById('start-screen');
+const pauseScreen = document.getElementById('pause-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+
+// حالة اللعبة
+let gameState = 'START'; // START, PLAYING, PAUSED, GAMEOVER
+let animationId = null;
+let lastTime = 0;
+
+// متغيرات اللاعب والفيزياء
+const player = {
+    x: 0,              // الموقع الأفقي (-1 إلى 1 يمثل عرض الطريق)
+    speed: 0,          // السرعة الحالية
+    maxSpeed: 240,     // السرعة القصوى الأساسية
+    accel: 110,        // التسارع
+    brake: 180,        // الكبح
+    steerAngle: 0,     // زاوية ميلان الدراجة
+    nitro: 100,        // طاقة النيترو (0 - 100)
+    isNitroActive: false,
+    invulnerable: 0    // مؤقت الحماية بعد بداية اللعب
+};
+
+// متغيرات الطريق والمنظور
+let distance = 0;
+let score = 0;
+let bestScore = parseInt(localStorage.getItem('turboBikeBestScore')) || 0;
+let level = 1;
+let roadCurve = 0;
+let targetCurve = 0;
+let curveTimer = 0;
+
+// الكائنات على الطريق (عقبات، سيارات، عملات، معززات)
+let entities = [];
+let particles = [];
+let spawnTimer = 0;
+
+// مدخلات التحكم
+const keys = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    nitro: false
+};
+
+// ----------------------------------------------------------------------------
+// 3. ضبط أبعاد الشاشة والتجاوب (Responsive Canvas)
+// ----------------------------------------------------------------------------
+function resizeCanvas() {
+    const container = document.getElementById('game-container');
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ----------------------------------------------------------------------------
+// 4. التحكم بلوحة المفاتيح واللمس
+// ----------------------------------------------------------------------------
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+    if (e.code === 'Space') {
+        keys.nitro = true;
+        if (gameState === 'PLAYING') e.preventDefault();
+    }
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (gameState === 'PLAYING') pauseGame();
+        else if (gameState === 'PAUSED') resumeGame();
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+    if (e.code === 'Space') keys.nitro = false;
+});
+
+// ربط أزرار اللمس
+function bindTouchButton(btnId, keyName) {
+    const btn = document.getElementById(btnId);
+    const startAction = (e) => {
+        e.preventDefault();
+        keys[keyName] = true;
+        btn.classList.add('active');
+    };
+    const endAction = (e) => {
+        e.preventDefault();
+        keys[keyName] = false;
+        btn.classList.remove('active');
+    };
+    btn.addEventListener('touchstart', startAction, { passive: false });
+    btn.addEventListener('touchend', endAction, { passive: false });
+    btn.addEventListener('mousedown', startAction);
+    btn.addEventListener('mouseup', endAction);
+    btn.addEventListener('mouseleave', endAction);
+}
+
+bindTouchButton('btn-left', 'left');
+bindTouchButton('btn-right', 'right');
+bindTouchButton('btn-gas', 'up');
+bindTouchButton('btn-nitro', 'nitro');
+
+// ----------------------------------------------------------------------------
+// 5. إدارة دورة حياة اللعبة (بدء، إيقاف، إعادة)
+// ----------------------------------------------------------------------------
+function resetGame() {
+    player.x = 0;
+    player.speed = 60;
+    player.maxSpeed = 240;
+    player.steerAngle = 0;
+    player.nitro = 100;
+    player.isNitroActive = false;
+    player.invulnerable = 1.5;
+
+    distance = 0;
+    score = 0;
+    level = 1;
+    roadCurve = 0;
+    targetCurve = 0;
+    entities = [];
+    particles = [];
+    spawnTimer = 0;
+
+    updateHUD();
+}
+
+function startGame() {
+    sound.init();
+    sound.startEngine();
+    resetGame();
+    gameState = 'PLAYING';
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    lastTime = performance.now();
+    if (!animationId) {
+        animationId = requestAnimationFrame(gameLoop);
+    }
+}
+
+function pauseGame() {
+    if (gameState !== 'PLAYING') return;
+    gameState = 'PAUSED';
+    sound.stopEngine();
+    pauseScreen.classList.remove('hidden');
+}
+
+function resumeGame() {
+    if (gameState !== 'PAUSED') return;
+    gameState = 'PLAYING';
+    sound.startEngine();
+    pauseScreen.classList.add('hidden');
+    lastTime = performance.now();
+}
+
+function triggerGameOver() {
+    gameState = 'GAMEOVER';
+    sound.stopEngine();
+    sound.playCrash();
+
+    // توليد شرارات الانفجار
+    for (let i = 0; i < 40; i++) {
+        particles.push({
+            x: canvas.width / 2 + player.x * (canvas.width * 0.25),
+            y: canvas.height * 0.82,
+            vx: (Math.random() - 0.5) * 600,
+            vy: (Math.random() - 1) * 500,
+            size: Math.random() * 8 + 4,
+            color: Math.random() > 0.5 ? '#f43f5e' : '#fbbf24',
+            life: 1.0
+        });
+    }
+
+    const finalScoreInt = Math.floor(score);
+    if (finalScoreInt > bestScore) {
+        bestScore = finalScoreInt;
+        localStorage.setItem('turboBikeBestScore', bestScore);
+    }
+
+    document.getElementById('final-score').textContent = finalScoreInt;
+    document.getElementById('best-score').textContent = bestScore;
+    document.getElementById('final-level').textContent = level;
+
+    setTimeout(() => {
+        gameoverScreen.classList.remove('hidden');
+    }, 600);
+}
+
+// أزرار الواجهة
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', startGame);
+document.getElementById('resume-btn').addEventListener('click', resumeGame);
+document.getElementById('pause-btn').addEventListener('click', () => {
+    if (gameState === 'PLAYING') pauseGame();
+    else if (gameState === 'PAUSED') resumeGame();
+});
+document.getElementById('sound-btn').addEventListener('click', (e) => {
+    const isMuted = sound.toggleMute();
+    e.target.textContent = isMuted ? '🔇' : '🔊';
+    if (!isMuted && gameState === 'PLAYING') sound.startEngine();
+});
+
+// ----------------------------------------------------------------------------
+// 6. منطق التحديث الفيزيائي وتوليد العقبات
+// ----------------------------------------------------------------------------
+function showLevelToast(lvl) {
+    levelToastEl.textContent = `المستوى ${lvl}! السرعة تزداد 🔥`;
+    levelToastEl.classList.add('show');
+    setTimeout(() => {
+        levelToastEl.classList.remove('show');
+    }, 2200);
+}
+
+function spawnEntity() {
+    // 3 حارات رئيسية (-0.65, 0, 0.65) بالإضافة لمواقع عشوائية
+    const lanes = [-0.65, 0, 0.65];
+    const lane = lanes[Math.floor(Math.random() * lanes.length)] + (Math.random() - 0.5) * 0.15;
+    
+    const rand = Math.random();
+    let type = 'car';
+    let color = '#ef4444';
+    let width = 0.28;
+
+    if (rand < 0.25) {
+        // عملة ذهبية / طاقة نيترو
+        type = 'coin';
+        color = '#fbbf24';
+        width = 0.14;
+    } else if (rand < 0.35) {
+        // معزز نيترو أزرق
+        type = 'boost';
+        color = '#06b6d4';
+        width = 0.16;
+    } else if (rand < 0.55) {
+        // حاجز مروري
+        type = 'barrier';
+        color = '#f97316';
+        width = 0.25;
+    } else {
+        // سيارة منافسة
+        const carColors = ['#e11d48', '#8b5cf6', '#10b981', '#3b82f6', '#f59e0b'];
+        color = carColors[Math.floor(Math.random() * carColors.length)];
+    }
+
+    entities.push({
+        z: 1.0,        // المسافة في الأفق (1.0 = بعيد جداً، 0.0 = عند اللاعب)
+        x: lane,
+        type: type,
+        color: color,
+        width: width,
+        speedOffset: type === 'car' ? (0.3 + Math.random() * 0.2) : 0 // السيارات تتحرك للأمام ببطء
+    });
+}
+
+function update(dt) {
+    if (gameState !== 'PLAYING') {
+        updateParticles(dt);
+        return;
+    }
+
+    if (player.invulnerable > 0) player.invulnerable -= dt;
+
+    // 1. إدارة النيترو
+    if (keys.nitro && player.nitro > 5 && player.speed > 50) {
+        player.isNitroActive = true;
+        player.nitro = Math.max(0, player.nitro - 35 * dt);
+    } else {
+        player.isNitroActive = false;
+        player.nitro = Math.min(100, player.nitro + 8 * dt); // شحن تلقائي بطيء
+    }
+
+    // 2. إدارة التسارع والسرعة
+    const currentMaxSpeed = (player.maxSpeed + (level - 1) * 25) * (player.isNitroActive ? 1.45 : 1.0);
+    
+    // التسارع التلقائي اللطيف أو بالزر لضمان متعة اللعب
+    if (keys.up || player.isNitroActive) {
+        player.speed += player.accel * (player.isNitroActive ? 2.2 : 1.2) * dt;
+    } else if (keys.down) {
+        player.speed -= player.brake * dt;
+    } else {
+        // الحفاظ على سرعة انسيابية متوسطة إذا لم يضغط اللاعب شيئاً
+        const cruiseSpeed = 110 + (level - 1) * 15;
+        if (player.speed < cruiseSpeed) {
+            player.speed += (player.accel * 0.6) * dt;
+        } else {
+            player.speed -= 35 * dt;
+        }
+    }
+
+    player.speed = Math.max(40, Math.min(currentMaxSpeed, player.speed));
+
+    // 3. التوجيه يميناً ويساراً
+    const steerSpeed = 1.65;
+    if (keys.left) {
+        player.x -= steerSpeed * dt;
+        player.steerAngle = Math.max(-0.35, player.steerAngle - 2.5 * dt);
+    } else if (keys.right) {
+        player.x += steerSpeed * dt;
+        player.steerAngle = Math.min(0.35, player.steerAngle + 2.5 * dt);
+    } else {
+        // العودة لوضع الاستقامة
+        player.steerAngle *= 0.85;
+    }
+
+    // تأثير قوة الطرد المركزي عند المنعطفات
+    player.x -= roadCurve * (player.speed / 300) * 0.55 * dt;
+
+    // تقييد الدراجة داخل حدود الطريق مع إبطاء بسيط عند ملامسة الحافة العشبية
+    if (player.x < -0.95) {
+        player.x = -0.95;
+        player.speed *= 0.98;
+    } else if (player.x > 0.95) {
+        player.x = 0.95;
+        player.speed *= 0.98;
+    }
+
+    // 4. تحديث المسافة، النقاط، والمستويات
+    const moveStep = (player.speed / 220) * dt;
+    distance += moveStep * 100;
+    score += moveStep * (player.isNitroActive ? 35 : 18);
+
+    const newLevel = Math.floor(score / 500) + 1;
+    if (newLevel > level) {
+        level = newLevel;
+        sound.playLevelUp();
+        showLevelToast(level);
+    }
+
+    // 5. تحديث منعطفات الطريق الديناميكية
+    curveTimer -= dt;
+    if (curveTimer <= 0) {
+        targetCurve = (Math.random() - 0.5) * 1.4;
+        curveTimer = 3 + Math.random() * 4;
+    }
+    roadCurve += (targetCurve - roadCurve) * 0.8 * dt;
+
+    // 6. توليد الكائنات على الطريق
+    spawnTimer -= dt;
+    const spawnInterval = Math.max(0.35, 1.15 - (level * 0.08));
+    if (spawnTimer <= 0) {
+        spawnEntity();
+        spawnTimer = spawnInterval;
+    }
+
+    // 7. تحديث حركة الكائنات وفحص التصادم
+    for (let i = entities.length - 1; i >= 0; i--) {
+        const ent = entities[i];
+        // اقتراب الكائن من اللاعب بناءً على سرعة اللاعب
+        const relativeSpeed = (player.speed / 220) * (1 - ent.speedOffset);
+        ent.z -= relativeSpeed * 0.85 * dt;
+
+        // فحص التصادم عندما يصل الكائن إلى مستوى الدراجة (z بين 0.02 و 0.11)
+        if (ent.z <= 0.10 && ent.z >= 0.01) {
+            const hitDist = Math.abs(ent.x - player.x);
+            const collisionThreshold = (ent.width * 0.5) + 0.09;
+
+            if (hitDist < collisionThreshold) {
+                if (ent.type === 'coin') {
+                    score += 75;
+                    player.nitro = Math.min(100, player.nitro + 18);
+                    sound.playCoin();
+                    entities.splice(i, 1);
+                    continue;
+                } else if (ent.type === 'boost') {
+                    score += 120;
+                    player.nitro = 100;
+                    player.speed = Math.min(currentMaxSpeed * 1.2, player.speed + 60);
+                    sound.playCoin();
+                    entities.splice(i, 1);
+                    continue;
+                } else if (player.invulnerable <= 0) {
+                    // اصطدام بعائق أو سيارة!
+                    triggerGameOver();
+                    return;
+                }
+            }
+        }
+
+        // حذف الكائنات التي تجاوزت الشاشة
+        if (ent.z < -0.1) {
+            entities.splice(i, 1);
+        }
+    }
+
+    // 8. توليد جزيئات العادم والنيترو
+    if (player.isNitroActive || Math.random() < 0.4) {
+        const bikeScreenX = canvas.width / 2 + player.x * (canvas.width * 0.28);
+        const bikeScreenY = canvas.height * 0.86;
+        particles.push({
+            x: bikeScreenX + (Math.random() - 0.5) * 10,
+            y: bikeScreenY,
+            vx: (Math.random() - 0.5) * 40,
+            vy: 120 + Math.random() * 80,
+            size: player.isNitroActive ? 7 : 4,
+            color: player.isNitroActive ? '#38bdf8' : 'rgba(200, 200, 200, 0.5)',
+            life: 0.4
+        });
+    }
+
+    updateParticles(dt);
+    sound.updateEngine(player.speed / 300, player.isNitroActive);
+    updateHUD();
+}
+
+function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 1.8;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function updateHUD() {
+    scoreEl.textContent = Math.floor(score);
+    levelEl.textContent = level;
+    speedEl.textContent = Math.floor(player.speed);
+    nitroFillEl.style.width = `${player.nitro}%`;
+}
+
+// ----------------------------------------------------------------------------
+// 7. نظام الرسم ثلاثي الأبعاد بالمنظور (Pseudo-3D Rendering)
+// ----------------------------------------------------------------------------
+function draw() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const horizonY = h * 0.42; // خط الأفق
+
+    // 1. رسم السماء المتدرجة (تتغير ألوانها حسب المستوى!)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    if (level % 3 === 1) {
+        // غروب نيون دافئ
+        skyGrad.addColorStop(0, '#0f172a');
+        skyGrad.addColorStop(0.6, '#312e81');
+        skyGrad.addColorStop(1, '#e11d48');
+    } else if (level % 3 === 2) {
+        // ليل سايبربانك
+        skyGrad.addColorStop(0, '#020617');
+        skyGrad.addColorStop(0.6, '#1e1b4b');
+        skyGrad.addColorStop(1, '#0284c7');
+    } else {
+        // شفق ذهبي
+        skyGrad.addColorStop(0, '#1e1b4b');
+        skyGrad.addColorStop(0.6, '#701a75');
+        skyGrad.addColorStop(1, '#f59e0b');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // رسم الشمس في الأفق
+    const sunX = w / 2 - roadCurve * 120;
+    const sunY = horizonY - 25;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 85);
+    sunGrad.addColorStop(0, '#fef08a');
+    sunGrad.addColorStop(0.5, '#f97316');
+    sunGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 85, 0, Math.PI * 2);
+    ctx.fill();
+
+    // رسم جبال في الخلفية
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    for (let x = 0; x <= w; x += 60) {
+        const peak = Math.sin((x + roadCurve * 200) * 0.01) * 28 + Math.cos(x * 0.025) * 18;
+        ctx.lineTo(x, horizonY - Math.abs(peak) - 5);
+    }
+    ctx.lineTo(w, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. رسم الأرضية (العشب/الصحراء على جانبي الطريق) عبر شرائح أفقية
+    const roadSlices = 65;
+    const sliceHeight = (h - horizonY) / roadSlices;
+
+    for (let i = 0; i < roadSlices; i++) {
+        // z يتراوح من 1 (عند الأفق) إلى 0 (أسفل الشاشة)
+        const z1 = 1 - (i / roadSlices);
+        const z2 = 1 - ((i + 1) / roadSlices);
+
+        const y1 = horizonY + i * sliceHeight;
+        const y2 = y1 + sliceHeight + 1;
+
+        // تأثير المنظور
+        const p1 = Math.pow(1 - z1, 1.6);
+        const p2 = Math.pow(1 - z2, 1.6);
+
+        // إزاحة المنعطف
+        const curveOffset1 = roadCurve * Math.pow(z1, 2) * (w * 0.35);
+        const curveOffset2 = roadCurve * Math.pow(z2, 2) * (w * 0.35);
+
+        const centerX1 = (w / 2) + curveOffset1;
+        const centerX2 = (w / 2) + curveOffset2;
+
+        // عرض الطريق عند كل شريحة
+        const roadHalfW1 = (w * 0.04) + p1 * (w * 0.42);
+        const roadHalfW2 = (w * 0.04) + p2 * (w * 0.42);
+
+        // التناوب اللوني لإعطاء إحساس بالسرعة
+        const stripePhase = Math.floor((distance * 0.08) + (1 - z1) * 14) % 2 === 0;
+
+        // لون الأرض الجانبية
+        ctx.fillStyle = stripePhase ? '#064e3b' : '#065f46';
+        ctx.fillRect(0, y1, w, sliceHeight + 1);
+
+        // رسم أرصفة الطريق (أحمر وأبيض)
+        const curbW1 = roadHalfW1 * 1.08;
+        const curbW2 = roadHalfW2 * 1.08;
+        ctx.fillStyle = stripePhase ? '#ef4444' : '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(centerX1 - curbW1, y1);
+        ctx.lineTo(centerX1 + curbW1, y1);
+        ctx.lineTo(centerX2 + curbW2, y2);
+        ctx.lineTo(centerX2 - curbW2, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // رسم أسفلت الطريق
+        ctx.fillStyle = stripePhase ? '#1e293b' : '#263347';
+        ctx.beginPath();
+        ctx.moveTo(centerX1 - roadHalfW1, y1);
+        ctx.lineTo(centerX1 + roadHalfW1, y1);
+        ctx.lineTo(centerX2 + roadHalfW2, y2);
+        ctx.lineTo(centerX2 - roadHalfW2, y2);
+        ctx.closePath();
+        ctx.fill();
+
+        // رسم خطوط تقسيم الحارات البيضاء المتقطعة
+        if (stripePhase) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            const laneOffsets = [-0.33, 0.33];
+            laneOffsets.forEach(offset => {
+                const lx1 = centerX1 + roadHalfW1 * offset;
+                const lx2 = centerX2 + roadHalfW2 * offset;
+                const lw1 = Math.max(1, p1 * 5);
+                const lw2 = Math.max(1.5, p2 * 7);
+
+                ctx.beginPath();
+                ctx.moveTo(lx1 - lw1, y1);
+                ctx.lineTo(lx1 + lw1, y1);
+                ctx.lineTo(lx2 + lw2, y2);
+                ctx.lineTo(lx2 - lw2, y2);
+                ctx.closePath();
+                ctx.fill();
+            });
+        }
+    }
+
+    // 3. ترتيب ورسم الكائنات على الطريق (من الأبعد للأقرب)
+    const sortedEntities = [...entities].sort((a, b) => b.z - a.z);
+    sortedEntities.forEach(ent => {
+        if (ent.z < 0 || ent.z > 1) return;
+
+        const p = Math.pow(1 - ent.z, 1.6);
+        const y = horizonY + (1 - ent.z) * (h - horizonY);
+        const curveOffset = roadCurve * Math.pow(ent.z, 2) * (w * 0.35);
+        const roadHalfW = (w * 0.04) + p * (w * 0.42);
+        const screenX = (w / 2) + curveOffset + (ent.x * roadHalfW);
+        const scale = 0.12 + p * 1.15;
+
+        drawEntity(ent, screenX, y, scale);
+    });
+
+    // 4. رسم جزيئات العادم والانفجار
+    particles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1.0;
+
+    // 5. رسم دراجة اللاعب في المقدمة
+    if (gameState !== 'GAMEOVER') {
+        drawPlayerBike(w, h);
+    }
+
+    // 6. تأثير خطوط السرعة على حواف الشاشة عند تفعيل النيترو
+    if (player.isNitroActive && gameState === 'PLAYING') {
+        drawSpeedLines(w, h);
+    }
+}
+
+// رسم الكائنات المختلفة (سيارة، حاجز، عملة، معزز)
+function drawEntity(ent, x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    if (ent.type === 'car') {
+        // ظل السيارة
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 58, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // الإطارات
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-52, -18, 18, 24);
+        ctx.fillRect(34, -18, 18, 24);
+
+        // هيكل السيارة السفلي
+        ctx.fillStyle = ent.color;
+        ctx.beginPath();
+        ctx.roundRect(-48, -45, 96, 36, 10);
+        ctx.fill();
+
+        // سقف السيارة والزجاج الخلفي
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(-36, -68, 72, 26, 8);
+        ctx.fill();
+
+        // الأضواء الخلفية الحمراء المتوهجة
+        ctx.fillStyle = '#ff2a55';
+        ctx.shadowColor = '#ff2a55';
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-42, -36, 18, 9);
+        ctx.fillRect(24, -36, 18, 9);
+        ctx.shadowBlur = 0;
+
+    } else if (ent.type === 'barrier') {
+        // حاجز مروري مخطط
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(-45, -4, 90, 10);
+
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.roundRect(-42, -36, 84, 32, 6);
+        ctx.fill();
+
+        // خطوط تحذير بيضاء
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-30, -32, 14, 24);
+        ctx.fillRect(16, -32, 14, 24);
+
+    } else if (ent.type === 'coin') {
+        // عملة ذهبية دوارة
+        const pulse = Math.sin(performance.now() * 0.008) * 5;
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc(0, -28 + pulse, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+    } else if (ent.type === 'boost') {
+        // معزز نيترو أزرق
+        const pulse = Math.sin(performance.now() * 0.01) * 6;
+        ctx.fillStyle = '#06b6d4';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(0, -55 + pulse);
+        ctx.lineTo(22, -25 + pulse);
+        ctx.lineTo(0, -5 + pulse);
+        ctx.lineTo(-22, -25 + pulse);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    ctx.restore();
+}
+
+// رسم دراجة اللاعب النارية والمتسابق بتفاصيل احترافية
+function drawPlayerBike(w, h) {
+    const bikeX = (w / 2) + player.x * (w * 0.28);
+    const bikeY = h * 0.85;
+    // اهتزاز خفيف للمحرك
+    const bounce = Math.sin(performance.now() * 0.04) * (player.speed / 120);
+
+    ctx.save();
+    ctx.translate(bikeX, bikeY + bounce);
+    // إمالة الدراجة عند الانعطاف
+    ctx.rotate(player.steerAngle);
+
+    // وميض الحماية في بداية اللعب
+    if (player.invulnerable > 0 && Math.floor(performance.now() / 100) % 2 === 0) {
+        ctx.globalAlpha = 0.5;
+    }
+
+    // ظل الدراجة على الأسفلت
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(0, 18, 34, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // الإطار الخلفي العريض
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-14, -18, 28, 38, 10);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // أنابيب العادم المزدوجة
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-22, -12, 7, 22);
+    ctx.fillRect(15, -12, 7, 22);
+
+    // لهب النيترو من العادم
+    if (player.isNitroActive) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.shadowColor = '#0284c7';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc(-18.5, 14, 7 + Math.random() * 4, 0, Math.PI * 2);
+        ctx.arc(18.5, 14, 7 + Math.random() * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    // هيكل الدراجة الرياضي
+    const bikeGrad = ctx.createLinearGradient(-25, -55, 25, -10);
+    bikeGrad.addColorStop(0, '#0284c7');
+    bikeGrad.addColorStop(0.5, '#38bdf8');
+    bikeGrad.addColorStop(1, '#1d4ed8');
+    ctx.fillStyle = bikeGrad;
+    ctx.beginPath();
+    ctx.moveTo(-24, -15);
+    ctx.lineTo(-18, -58);
+    ctx.lineTo(18, -58);
+    ctx.lineTo(24, -15);
+    ctx.closePath();
+    ctx.fill();
+
+    // الضوء الخلفي للدراجة
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(-10, -24, 20, 6);
+
+    // جسم المتسابق (سترة السباق)
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(-22, -88, 44, 46, 16);
+    ctx.fill();
+
+    // خطوط رياضية على سترة المتسابق
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-18, -80, 8, 30);
+    ctx.fillRect(10, -80, 8, 30);
+
+    // خوذة المتسابق
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -102, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // قناع الخوذة الداكن
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, -104, 14, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// رسم خطوط السرعة الفائقة حول الشاشة
+function drawSpeedLines(w, h) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 12; i++) {
+        const isLeft = i % 2 === 0;
+        const x = isLeft ? Math.random() * (w * 0.15) : w - Math.random() * (w * 0.15);
+        const y = Math.random() * h;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (isLeft ? -20 : 20), y + 90);
+        ctx.stroke();
+    }
+}
+
+// ----------------------------------------------------------------------------
+// 8. حلقة التشغيل الرئيسية (Main Game Loop)
+// ----------------------------------------------------------------------------
+function gameLoop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000); // تحديد dt لمنع القفزات
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+// بدء تهيئة الشاشة وعرض الخلفية فور تحميل الصفحة
+window.onload = function() {
+    resizeCanvas();
+    draw(); // رسم المشهد الافتتاحي خلف شاشة البداية
+};
+</script>
+</body>
+</html>
